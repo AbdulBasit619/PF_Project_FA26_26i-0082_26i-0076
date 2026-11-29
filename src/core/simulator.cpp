@@ -2,14 +2,19 @@
 #include "physics.h"
 #include "switches.h"
 #include "logger.h"
+#include "level.h"
 #include "viewer_iface.h"
 #include "util.h"
 
 #include <iostream>
+#include <fstream>
 
 using namespace std;
 
 // Modular simulation loop using primitive variables
+
+void renderBuildingMap(const char roomEntities[NUM_FLOORS][ROOMS_PER_FLOOR][MAX_ENTITIES_PER_ROOM],
+                       const int entityCounts[NUM_FLOORS][ROOMS_PER_FLOOR]);
 
 const char SAVE_FILE[] = "./out/savegame.txt";
 const char SUMMARY_FILE[] = "./out/game_summary.txt";
@@ -86,6 +91,53 @@ bool parseInt(const char text[], int &value)
     }
 
     return true;
+}
+
+void printObjectLegend()
+{
+    ifstream fin("data/building.txt");
+    char text[MAX_LINE_LEN];
+    bool legendStarted = false;
+
+    while (fin.getline(text, MAX_LINE_LEN))
+    {
+        trimWhitespace(text);
+
+        if (text[0] == 'O' && text[1] == 'B')
+        {
+            legendStarted = true;
+        }
+
+        if (legendStarted)
+        {
+            cout << text << endl;
+        }
+    }
+}
+
+void printInstructions()
+{
+    cout << "HOW TO PLAY:" << endl;
+    cout << "  Walk around the 5-floor building with 'move <floor> <room>'. Every step costs Energy and Time." << endl;
+    cout << "  If either one reaches 0, you lose. Energy Packs, Toolkits and Tokens give some back." << endl;
+    cout << "  Use 'inspect' to look for clues, 'collect <symbol>' to pick things up, 'use <symbol>' to use them." << endl;
+    cout << "  The symbols you need are listed in the OBJECTS list below." << endl;
+    cout << endl;
+    cout << "  1. PASSENGER (!) is hurt in F4-R1. Take the Medical Kit (%) from F4-R2, then 'use %' in F4-R1." << endl;
+    cout << "  2. CAT (~) is in F3-R3. Take the Cat Carrier (@) from F5-R3, then 'use @' in F3-R3." << endl;
+    cout << "  3. TRAIN is in F5-R2. You need the Train Key, which is locked in the cabinet (^) in F5-R1." << endl;
+    cout << "     Inspect F3-R2, F4-R4 and F5-R1 to find 3 clue digits. In F5-R1 type 'unlock' and the 3 digits," << endl;
+    cout << "     lowest floor first. Then, with the passenger and cat safe, go to F5-R2 and 'use ^' to board." << endl;
+    cout << endl;
+    cout << "  TIPS AND RULES:" << endl;
+    cout << "  - The door between F3-R1 and F3-R2 is locked. Get the Master Key (<) from F1-R2 first." << endl;
+    cout << "  - Lift 1 joins floors 1 and 2 (rooms 2 and 3) and works from the start." << endl;
+    cout << "  - Lift 2 is BROKEN. It stops at room 4 on floors 2, 4 and 5 only (not floor 3)." << endl;
+    cout << "    To fix it, collect the Fuse (*) from F3-R2 and 'use *' at the Control Panel (;) in F3-R4." << endl;
+    cout << "    After fixing it, you also need the Lift Pass (() from F3-R4 to ride it." << endl;
+    cout << "    Until then, the Emergency Access Card ($) from F4-R2 gives you 3 emergency rides." << endl;
+    cout << "  - You can carry at most " << MAX_INVENTORY_CAPACITY << " items. The game saves after every command." << endl;
+    cout << endl;
 }
 
 void printHelp()
@@ -404,11 +456,55 @@ void runSimulation(int &playerFloor, int &playerRoom,
     char arg1[MAX_NAME_LEN];
     char arg2[MAX_NAME_LEN];
     bool quit = false;
+    bool startChosen = false;
+
+    cout << "=============== THE LAST TRAIN ===============" << endl;
+    cout << "GOALS:" << endl;
+    cout << "  1. Rescue the injured passenger" << endl;
+    cout << "  2. Secure the cat" << endl;
+    cout << "  3. Board the train" << endl;
+    cout << endl;
+    printInstructions();
+    cout << "Initial building structure:" << endl;
+    renderBuildingMap(roomEntities, entityCounts);
+    printObjectLegend();
+    cout << "You are in F" << playerFloor + 1 << "-R" << playerRoom + 1 << endl;
+
+    while (!startChosen)
+    {
+        cout << "Choose your starting room (floor 1-5, room 1-4), e.g. 1 1: ";
+
+        if (!cin.getline(line, MAX_LINE_LEN))
+        {
+            return;
+        }
+
+        int startFloor;
+        int startRoom;
+        int pos = 0;
+
+        nextToken(line, pos, arg1, MAX_NAME_LEN);
+        nextToken(line, pos, arg2, MAX_NAME_LEN);
+
+        if (parseInt(arg1, startFloor) && parseInt(arg2, startRoom) &&
+            validateStartingRoom(startFloor, startRoom, horizontalConn))
+        {
+            playerFloor = startFloor - 1;
+            playerRoom = startRoom - 1;
+            startChosen = true;
+        }
+        else
+        {
+            cout << "Invalid starting room." << endl;
+        }
+    }
 
     printHelp();
 
     while (!quit && !checkEndConditions(energy, time, objectives))
     {
+        renderBuildingMap(roomEntities, entityCounts);
+        cout << "You are in F" << playerFloor + 1 << "-R" << playerRoom + 1 << endl;
         renderDashboard(playerFloor, playerRoom, energy, time, score, inventory, inventoryCount, emergencyTripsLeft);
         renderRoomDetails(playerFloor, playerRoom, roomEntities, entityCounts[playerFloor][playerRoom]);
 
@@ -496,7 +592,8 @@ void runSimulation(int &playerFloor, int &playerRoom,
         }
         else if (stringEquals(command, "map"))
         {
-            renderAsciiBuilding(playerFloor, playerRoom);
+            renderBuildingMap(roomEntities, entityCounts);
+            cout << "You are in F" << playerFloor + 1 << "-R" << playerRoom + 1 << endl;
         }
         else if (stringEquals(command, "objectives"))
         {
@@ -541,6 +638,9 @@ void runSimulation(int &playerFloor, int &playerRoom,
         {
             cout << "Unknown command. Type 'help'." << endl;
         }
+
+        saveGameStateToFile(SAVE_FILE, playerFloor, playerRoom, energy, time, score, inventory, inventoryCount,
+                            objectives, emergencyTripsLeft, roomEntities, entityCounts);
     }
 
     if (quit)

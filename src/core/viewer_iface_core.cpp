@@ -3,10 +3,14 @@
 #include "util.h"
 
 #include <iostream>
+#include <fstream>
 
 using namespace std;
 
 // Terminal visualization using primitive variables
+
+const char BUILDING_FILE[] = "data/building.txt";
+const int MAX_MAP_ROWS = 40;
 
 const char ROOM_NAMES[NUM_FLOORS][ROOMS_PER_FLOOR][MAX_NAME_LEN] = {
     {"Entrance Lobby", "Reception", "Waiting Area", "Utility Room"},
@@ -34,7 +38,7 @@ void renderDashboard(int playerFloor, int playerRoom, int energy, int time, int 
     }
 
     cout << "Energy   : " << energy << "/" << MAX_ENERGY << endl;
-    cout << "Time     : " << time << "/" << MAX_ENERGY << endl;
+    cout << "Time     : " << time << endl;
     cout << "Score    : " << score << endl;
     cout << "Lift 2 emergency trips left: " << emergencyTripsLeft << endl;
 
@@ -76,6 +80,78 @@ void renderRoomDetails(int floor, int room,
     }
 
     cout << endl;
+}
+
+void renderBuildingMap(const char roomEntities[NUM_FLOORS][ROOMS_PER_FLOOR][MAX_ENTITIES_PER_ROOM],
+                       const int entityCounts[NUM_FLOORS][ROOMS_PER_FLOOR])
+{
+    char rows[MAX_MAP_ROWS][MAX_LINE_LEN];
+    int rowCount = 0;
+    ifstream fin(BUILDING_FILE);
+
+    if (!fin)
+    {
+        cout << "Building map file could not be opened." << endl;
+        return;
+    }
+
+    while (rowCount < MAX_MAP_ROWS && fin.getline(rows[rowCount], MAX_LINE_LEN))
+    {
+        trimWhitespace(rows[rowCount]);
+
+        if (rows[rowCount][0] == 'O' && rows[rowCount][1] == 'B')
+        {
+            break;
+        }
+
+        rowCount++;
+    }
+
+    fin.close();
+
+    for (int floor = 0; floor < NUM_FLOORS; floor++)
+    {
+        int entityRow = 3 + 3 * (NUM_FLOORS - 1 - floor);
+
+        if (entityRow >= rowCount)
+        {
+            continue;
+        }
+
+        for (int room = 0; room < ROOMS_PER_FLOOR; room++)
+        {
+            bool used[MAX_ENTITIES_PER_ROOM] = {false};
+
+            for (int column = 9 + 12 * room; column <= 19 + 12 * room && rows[entityRow][column] != '\0'; column++)
+            {
+                if (rows[entityRow][column] == ' ')
+                {
+                    continue;
+                }
+
+                bool present = false;
+
+                for (int i = 0; i < entityCounts[floor][room] && !present; i++)
+                {
+                    if (!used[i] && roomEntities[floor][room][i] == rows[entityRow][column])
+                    {
+                        used[i] = true;
+                        present = true;
+                    }
+                }
+
+                if (!present)
+                {
+                    rows[entityRow][column] = ' ';
+                }
+            }
+        }
+    }
+
+    for (int i = 0; i < rowCount; i++)
+    {
+        cout << rows[i] << endl;
+    }
 }
 
 void renderAsciiBuilding(int playerFloor, int playerRoom)
