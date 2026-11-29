@@ -3,11 +3,6 @@
 #include <iostream>
 using namespace std;
 
-int clampInt(int val, int minVal, int maxVal);
-void trimWhitespace(char *str);
-bool stringEquals(const char *a, const char *b);
-void printHeader(const char *title);
-void clearScreen();
 // Primitive helper utilities, clamping, and screen control
 int clampInt(int val, int minVal, int maxVal)
 {
@@ -39,9 +34,9 @@ bool stringEquals(const char *a, const char *b)
 }
 void printHeader(const char *title)
 {
-    cout << "====================" << endl;
-    cout << title << endl;
-    cout << "====================" << endl;
+    cout << "==========================" << endl;
+    cout << "          " << title << endl;
+    cout << "==========================" << endl;
 }
 void clearScreen()
 {
