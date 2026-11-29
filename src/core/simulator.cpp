@@ -7,7 +7,6 @@
 #include "util.h"
 
 #include <iostream>
-#include <fstream>
 
 using namespace std;
 
@@ -93,40 +92,18 @@ bool parseInt(const char text[], int &value)
     return true;
 }
 
-void printObjectLegend()
-{
-    ifstream fin("data/building.txt");
-    char text[MAX_LINE_LEN];
-    bool legendStarted = false;
-
-    while (fin.getline(text, MAX_LINE_LEN))
-    {
-        trimWhitespace(text);
-
-        if (text[0] == 'O' && text[1] == 'B')
-        {
-            legendStarted = true;
-        }
-
-        if (legendStarted)
-        {
-            cout << text << endl;
-        }
-    }
-}
-
 void printInstructions()
 {
     cout << "HOW TO PLAY:" << endl;
     cout << "  Walk around the 5-floor building with 'move <floor> <room>'. Every step costs Energy and Time." << endl;
     cout << "  If either one reaches 0, you lose. Energy Packs, Toolkits and Tokens give some back." << endl;
     cout << "  Use 'inspect' to look for clues, 'collect <symbol>' to pick things up, 'use <symbol>' to use them." << endl;
-    cout << "  The symbols you need are listed in the OBJECTS list below." << endl;
+    cout << "  Each item's symbol is shown in brackets, e.g. Medical Kit (%)." << endl;
     cout << endl;
     cout << "  1. PASSENGER (!) is hurt in F4-R1. Take the Medical Kit (%) from F4-R2, then 'use %' in F4-R1." << endl;
     cout << "  2. CAT (~) is in F3-R3. Take the Cat Carrier (@) from F5-R3, then 'use @' in F3-R3." << endl;
     cout << "  3. TRAIN is in F5-R2. You need the Train Key, which is locked in the cabinet (^) in F5-R1." << endl;
-    cout << "     Inspect F3-R2, F4-R4 and F5-R1 to find 3 clue digits. In F5-R1 type 'unlock' and the 3 digits," << endl;
+    cout << "     Inspect F3-R2, F4-R3 and F5-R1 to find 3 clue digits. In F5-R1 type 'unlock' and the 3 digits," << endl;
     cout << "     lowest floor first. Then, with the passenger and cat safe, go to F5-R2 and 'use ^' to board." << endl;
     cout << endl;
     cout << "  TIPS AND RULES:" << endl;
@@ -210,6 +187,12 @@ bool handleMoveCommand(int targetFloor, int targetRoom,
     {
         deltaEnergy = COST_MOVE_LIFT_ENERGY;
         deltaTime = COST_MOVE_LIFT_TIME;
+    }
+
+    if (connType == CONN_LOCKED_DOOR)
+    {
+        deltaEnergy += COST_ITEM_USE_ENERGY;
+        deltaTime += COST_ITEM_USE_TIME;
     }
 
     if (connType == '2' && !lift2Operational)
@@ -467,7 +450,6 @@ void runSimulation(int &playerFloor, int &playerRoom,
     printInstructions();
     cout << "Initial building structure:" << endl;
     renderBuildingMap(roomEntities, entityCounts);
-    printObjectLegend();
     cout << "You are in F" << playerFloor + 1 << "-R" << playerRoom + 1 << endl;
 
     while (!startChosen)
@@ -499,14 +481,19 @@ void runSimulation(int &playerFloor, int &playerRoom,
         }
     }
 
-    printHelp();
+    bool showCommands = true;
 
     while (!quit && !checkEndConditions(energy, time, objectives))
     {
-        renderBuildingMap(roomEntities, entityCounts);
-        cout << "You are in F" << playerFloor + 1 << "-R" << playerRoom + 1 << endl;
         renderDashboard(playerFloor, playerRoom, energy, time, score, inventory, inventoryCount, emergencyTripsLeft);
         renderRoomDetails(playerFloor, playerRoom, roomEntities, entityCounts[playerFloor][playerRoom]);
+
+        if (showCommands)
+        {
+            printHelp();
+        }
+
+        showCommands = true;
 
         cout << "> ";
 
@@ -626,12 +613,14 @@ void runSimulation(int &playerFloor, int &playerRoom,
         else if (stringEquals(command, "help"))
         {
             printHelp();
+            showCommands = false;
         }
         else if (stringEquals(command, "quit"))
         {
             saveGameStateToFile(SAVE_FILE, playerFloor, playerRoom, energy, time, score, inventory, inventoryCount,
                                 objectives, emergencyTripsLeft, roomEntities, entityCounts);
-            cout << "Progress saved. Goodbye." << endl;
+            cout << "Game has been saved." << endl;
+            cout << "Thank you for playing The Last Train!" << endl;
             quit = true;
         }
         else
